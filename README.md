@@ -10,7 +10,7 @@ Built for teams where missing a boundary test isn't just a bug — it's a compli
 
 ## What it does
 
-```
+```bash
 autoqa run --jira PROJ-1234 --git https://github.com/org/repo/pull/42
 ```
 
@@ -18,7 +18,7 @@ AutoQA reads the Jira ticket, reads the PR diff, and:
 
 - Scores the ticket for testability (acceptance criteria, ambiguity, linked issues)
 - Builds a dependency graph from the changed code
-- Scans for vulnerabilities, hardcoded secrets, unsafe patterns
+- Scans for vulnerabilities, hardcoded secrets, and unsafe patterns
 - Reconciles ticket intent against implementation — finds the gaps
 - Generates runnable pytest files covering happy path, boundary, negative, and regulatory edge cases
 - Posts a summary comment to the GitHub PR
@@ -61,7 +61,7 @@ pip install -e ".[dev]"
 autoqa setup
 ```
 
-The interactive wizard configures your LLM provider, Jira, GitHub, and org profile in under 2 minutes. Config is written to `config/org_settings.yaml` and `.env`.
+The interactive wizard configures your LLM provider, Jira, GitHub, org profile, and optionally a knowledge base for domain-aware edge case generation. Done in under 2 minutes.
 
 ### Run
 
@@ -72,7 +72,7 @@ autoqa run \
   --verbose
 ```
 
-### Feed results back (optional — improves pattern quality over time)
+### Feed results back (improves pattern quality over time)
 
 ```bash
 pytest tests/autoqa/ --junit-xml=results.xml
@@ -83,91 +83,106 @@ autoqa feedback --run-id <run-id-from-output> --pytest-results results.xml
 
 ## LLM providers
 
-AutoQA works with any of these — configure once during `autoqa setup`:
-
 | Provider | Data stays local | Setup |
 |---|---|---|
 | **Ollama** (default) | Yes — fully on-premise | Install Ollama, `ollama pull codellama:13b` |
 | **Claude** (Anthropic) | No — Anthropic API | `ANTHROPIC_API_KEY` in `.env` |
 | **OpenAI** | No — OpenAI API | `OPENAI_API_KEY` in `.env` |
 
-For regulated industries (banking, healthcare, government), Ollama is recommended. Zero data leaves your environment.
+For regulated industries, Ollama is recommended. Zero data leaves your environment.
 
 ---
 
 ## How it works
 
-AutoQA is a two-phase multi-agent system.
+AutoQA is a two-phase multi-agent system with 7 specialised agents and a knowledge base layer.
 
 ### Phase 1 — Validation & Intelligence
 
-Four agents run before any test is generated:
-
-| Agent | What it does |
+| Component | What it does |
 |---|---|
-| **Agent 1** | Scores the Jira ticket: AC completeness, ambiguity, linked coverage |
-| **Agent 2** | Analyses the PR: dependency graph, CVE scan, code quality, component risk |
-| **Agent 3** | Reconciles ticket intent vs implementation — finds the gaps |
-| **Confidence gate** | Scores 0–100. Below 60 or any critical flag → halts with a report |
-
-The gate prevents test generation on top of bad inputs. A critical CVE, a hardcoded secret, or a ticket with zero acceptance criteria will halt the run and tell you exactly what to fix.
+| **Agent 1** — Jira Quality Checker | Scores the ticket: AC completeness, ambiguity, linked coverage, context sufficiency |
+| **Agent 2** — Git Repo Intelligence | 4 parallel sub-systems: dependency graph, CVE scan, code quality signals, component risk ranking |
+| **Agent 3** — Reconciler | Finds gaps between ticket intent and implementation — 4 gap types, reconciliation score |
+| **Confidence Gate** | Composite score 0-100. Below 60 or any critical flag — halts with detailed report |
 
 ### Phase 2 — Generation & Dispatch
 
-Only runs when the gate passes:
-
-| Agent | What it does |
+| Component | What it does |
 |---|---|
-| **Agent 4** | Generates test cases — pattern-first, LLM fills gaps |
-| **Agent 5** | Injects domain-specific edge cases from your org's regulatory config |
-| **Agent 6** | Writes runnable pytest files with parametrize, fixtures, SOX-style docstrings |
-| **Agent 7** | Dispatches to GitHub PR, Jira, Traceability report |
+| **Agent 4** — Test Case Generator | Pattern-first, LLM fills gaps. Highest-risk modules first. |
+| **Agent 5** — Domain Intelligence Agent | Queries knowledge base (Confluence, PDFs, regulatory docs) and reasons about domain edge cases from source material |
+| **Agent 6** — Test Writer | Writes runnable pytest files with parametrize, fixtures, traceability docstrings |
+| **Agent 7** — Output Dispatcher | GitHub PR comment, Jira subtasks, Traceability report, pytest file confirmation |
+
+---
+
+## Agent 5 — Domain Intelligence (knowledge-base powered)
+
+Instead of hard-coded rules, Agent 5 queries your organisation's actual regulatory knowledge base and reasons about what edge cases exist for the specific code that changed.
+
+```bash
+autoqa knowledge add --type pdf --path docs/regulatory/
+autoqa knowledge add --type confluence --space RISK --pages "AML Policy,CTR Guidelines"
+autoqa knowledge query "CTR threshold for cash transactions"
+autoqa knowledge status
+```
+
+Every generated edge case cites its source document and regulation. The Traceability report links each test back to the exact regulatory requirement.
+
+**Fallback chain:** RAG (confidence >= 0.70) → YAML domain rules → LLM general reasoning. Works out of the box with no knowledge base configured.
+
+### Vector store options
+
+| Provider | Infrastructure | Best for |
+|---|---|---|
+| **FAISS** (default) | None — in-memory | Getting started |
+| **ChromaDB** | File-based | Most teams |
+| **pgvector** | PostgreSQL | Teams already running Postgres |
+
+### Document sources
+
+PDF, Confluence, URL (public regulatory pages), Text files, Word documents.
 
 ---
 
 ## Configuration
 
-### org_settings.yaml
-
-Everything industry-specific lives here:
-
 ```yaml
+# config/org_settings.yaml
 org:
   name: "Your Org Name"
-  industry: "banking"                    # banking | healthcare | fintech | insurance
-  compliance_frameworks: [SOX, PMLA]    # drives Traceability report sections
-
-reporting:
-  currency: "USD"
-  ctr_threshold: 10000                  # regulatory threshold for CTR edge cases
-  report_header: "AutoQA Agent"
-
-thresholds:
-  confidence_gate: 60                   # raise to require better tickets
-  cc_priority: 10                       # cyclomatic complexity flag threshold
-  cvss_critical: 9.0                    # CVE severity that halts the run
+  industry: "banking"
+  compliance_frameworks: [SOX, PMLA]
 
 llm:
-  provider: "ollama"                    # ollama | claude | openai
+  provider: "ollama"
   model: "codellama:13b"
   base_url: "http://localhost:11434"
   temperature: 0.2
   timeout_seconds: 60
-```
 
-### Regulatory edge cases
+knowledge_base:
+  vector_store:
+    provider: "chroma"
+    persist_directory: ".autoqa_kb"
+  embedding_model:
+    provider: "ollama"
+    model: "nomic-embed-text"
+  sources:
+    - type: "pdf"
+      path: "docs/regulatory/"
+      refresh: "weekly"
+    - type: "confluence"
+      base_url: "https://your-org.atlassian.net"
+      space_key: "RISK"
+      page_titles: ["AML Policy", "CTR Guidelines"]
+      refresh: "daily"
 
-Domain-specific edge cases live in `config/skills/regulatory_tags_org_v1.yaml`. AutoQA ships with patterns for common banking scenarios (CTR thresholds, AML, SOX reporting boundaries). Add your own:
-
-```yaml
-rules:
-  - pattern: "*your_module*"
-    tags: [SOX]
-    edge_cases:
-      - description: "Your custom edge case"
-        inputs: { field: value }
-        expected: "Expected behaviour"
-        rule_ref: "YOUR_RULE_001"
+thresholds:
+  confidence_gate: 60
+  cc_priority: 10
+  cvss_critical: 9.0
 ```
 
 ---
@@ -175,115 +190,43 @@ rules:
 ## CLI reference
 
 ```bash
-autoqa run     --jira URL --git URL [--verbose] [--json-out]
-autoqa setup   [--skip-connection-check]
+# Core pipeline
+autoqa run      --jira URL --git URL [--verbose] [--json-out]
+autoqa setup    [--skip-connection-check]
 autoqa feedback --run-id ID --pytest-results results.xml
-autoqa skills health   [--json-out]
-autoqa skills version
-```
 
----
-
-## Output
-
-### Generated pytest files (`tests/autoqa/`)
-
-```python
-def test_payment_processor_boundary_ctr_abc123(mock_audit_logger):
-    """
-    Verify behaviour at CTR threshold boundary [at_threshold]
-
-    AC: Given amount >= 10L, then CTR flag must be raised
-    Risk: 87.3
-    Pattern: threshold_boundary_check
-    """
-    # Arrange
-    # TODO: set up payments.processor.process_payment with scenario inputs
-
-    # Act
-    # TODO: call process_payment(amount=1000000.00)
-
-    # Assert
-    # TODO: verify CTR flag raised
-    pass
-```
-
-Tests are scaffolded — you fill in the implementation. The structure, parametrize decorators, fixture injection, and docstring annotations are generated automatically.
-
-### Traceability report
-
-An HTML audit trail per run linking every requirement to its code path, test, and gap. Satisfies SOX, HIPAA, PCI-DSS, and ISO 27001 evidence requirements without manual assembly.
-
-### Confidence gate halt report
-
-When the gate fails, AutoQA tells you exactly what to fix:
-
-```
-⚠  HALTED — Phase 2 did not run
-Reasons: ['low_confidence_score']
-
-Recommended actions:
-  • Add explicit acceptance criteria to the Jira ticket.
-    Each AC should have a measurable pass/fail condition.
-  • Ticket has zero acceptance criteria — add at least 3 before re-running.
-```
-
----
-
-## Skill layer
-
-AutoQA learns from feedback. Run `autoqa feedback` after your test suite and pattern confidence scores update automatically. Patterns that consistently catch bugs get promoted. Degraded patterns get flagged for review.
-
-```bash
-autoqa skills health
-
-  All skills healthy — no issues found.
-
+# Skill management
+autoqa skills health    [--json-out]
 autoqa skills version
 
-  Active skill versions
-  ──────────────────────────────────────
-  package_allowlist              v1
-  regulatory_tags_core           v1
-  regulatory_tags_org            v1
-  test_patterns                  v1
+# Knowledge base
+autoqa knowledge add     --type pdf|confluence|url|text --path/--url/--space ...
+autoqa knowledge status
+autoqa knowledge refresh
+autoqa knowledge query   "your query text"
 ```
-
----
-
-## Reference implementation
-
-ABCD Bank Risk Technology is used throughout the docs and default config as a fictional banking reference. It demonstrates AutoQA configured for:
-
-- Regulatory frameworks: SOX, PMLA, FIU-IND, Basel-III
-- Domain edge cases: CTR thresholds, AML patterns, STR boundaries, Kinesis idempotency
-- Stack: Python, AWS Lambda, RDS, Kinesis, Athena
-
-Replace the ABCD Bank config with your own org in `autoqa setup`.
 
 ---
 
 ## Running the test suite
 
 ```bash
-pytest tests/unit/ -v        # 642 tests, ~30 seconds
-pytest tests/unit/ --tb=short
+pytest tests/unit/ -v
 ```
 
 No external services required. All HTTP calls are mocked.
 
 ---
 
+## Reference implementation
+
+ABCD Bank Risk Technology is used throughout as a fictional banking reference. Replace with your org in `autoqa setup`.
+
+---
+
 ## Contributing
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for design decisions, agent contracts, and the build order.
-
-The invariants in Section 17 are the non-negotiables:
-- Never pass raw dicts between agents — always use pydantic models from `core/contracts.py`
-- Never hardcode API tokens
-- Never generate tests for dead code paths
-- The report is a Traceability report — never call it a SOX report in code or UI
-- ABCD Bank is a fictional reference — never use real org names in code or docs
+See [ARCHITECTURE.md](ARCHITECTURE.md) and [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md) for design decisions and agent contracts.
 
 ---
 
