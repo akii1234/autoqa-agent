@@ -1,0 +1,91 @@
+# Approved Package Allow-list — v1
+# ---------------------------------
+# Add packages here after internal security review.
+# Any package in a PR diff NOT on this list triggers a warning.
+# Any package NOT on this list WITH a CVE triggers a halting flag.
+#
+# Format:
+#   package_name:
+#     approved_since: YYYY-MM-DD
+#     max_version: "X.Y"       # optional upper bound
+#     notes: "..."             # optional context
+
+approved:
+  # HTTP / networking
+  httpx:
+    approved_since: "2023-06-01"
+    notes: "Async HTTP client, replaces requests in new services"
+  requests:
+    approved_since: "2022-01-01"
+    max_version: "2.31"
+  urllib3:
+    approved_since: "2022-01-01"
+    max_version: "2.1"
+
+  # Data validation
+  pydantic:
+    approved_since: "2023-01-01"
+    notes: "v2 only"
+
+  # AWS SDK
+  boto3:
+    approved_since: "2022-01-01"
+  botocore:
+    approved_since: "2022-01-01"
+
+  # Database
+  sqlalchemy:
+    approved_since: "2022-06-01"
+    max_version: "2.0"
+  psycopg2-binary:
+    approved_since: "2022-01-01"
+  pg8000:
+    approved_since: "2023-01-01"
+
+  # Data processing
+  pandas:
+    approved_since: "2022-01-01"
+  numpy:
+    approved_since: "2022-01-01"
+  pyarrow:
+    approved_since: "2023-01-01"
+
+  # Testing
+  pytest:
+    approved_since: "2022-01-01"
+  pytest-mock:
+    approved_since: "2022-01-01"
+  pytest-asyncio:
+    approved_since: "2022-06-01"
+  coverage:
+    approved_since: "2022-01-01"
+  moto:
+    approved_since: "2022-06-01"
+    notes: "AWS mocking — test environments only"
+
+  # Code quality (AutoQA internal use)
+  radon:
+    approved_since: "2024-01-01"
+  bandit:
+    approved_since: "2024-01-01"
+  pip-audit:
+    approved_since: "2024-01-01"
+  networkx:
+    approved_since: "2024-01-01"
+  sqlglot:
+    approved_since: "2024-01-01"
+
+  # Utilities
+  python-dateutil:
+    approved_since: "2022-01-01"
+  pytz:
+    approved_since: "2022-01-01"
+  pyyaml:
+    approved_since: "2022-01-01"
+  click:
+    approved_since: "2022-01-01"
+  jinja2:
+    approved_since: "2022-06-01"
+  cryptography:
+    approved_since: "2022-01-01"
+    notes: "Min version 41.0.0 — earlier versions have known CVEs"

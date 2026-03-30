@@ -1,0 +1,17 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+output/reports/
+output/run_history.json
+config/osv_cache.json
+config/sbom_baseline.json
+tests/autoqa/
+.coverage
+htmlcov/

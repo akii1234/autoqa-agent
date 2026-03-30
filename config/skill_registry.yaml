@@ -1,0 +1,28 @@
+# Skill Registry
+# ---------------
+# Maps skill type → active version. AutoQA reads this to resolve skill file paths.
+# To promote a new version: update 'version', set 'promoted_at', set 'fallback'
+# to the previous version if a rollback path is needed.
+#
+# Rule: NEVER promote a version without running the full test suite first.
+
+active_skills:
+  regulatory_tags_core:
+    version: v1
+    promoted_at: "2024-01-15"
+    fallback: null
+
+  regulatory_tags_org:
+    version: v1
+    promoted_at: "2024-01-15"
+    fallback: null
+
+  package_allowlist:
+    version: v1
+    promoted_at: "2024-01-15"
+    fallback: null
+
+  test_patterns:
+    version: v1
+    promoted_at: "2024-01-15"
+    fallback: null

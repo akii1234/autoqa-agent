@@ -1,0 +1,115 @@
+---
+# AutoQA Test Pattern Library
+# ─────────────────────────────
+# Agent 4 checks this file before calling the LLM.
+# Pattern match (regulatory_tags overlap + function_signature_contains keywords
+# + confidence.score > 0.80) → use scaffold, LLM fills specifics only.
+#
+# confidence.trend values: "improving" | "stable" | "degrading"
+# Patterns with trend="degrading" are still used but surfaced as warnings.
+
+version: "1"
+
+patterns:
+
+  - pattern_id: "threshold_boundary_check"
+    version: "1.0"
+    trigger:
+      regulatory_tags: ["CTR", "AML", "STR"]
+      function_signature_contains: ["amount", "threshold", "limit"]
+    confidence:
+      score: 0.92
+      sample_size: 0
+      trend: "stable"
+      last_updated: "2024-01-15"
+    usage_count: 0
+    template:
+      test_type: "boundary"
+      description: "Verify behaviour at, below, and above the regulatory threshold"
+      parametrize_hint: "below_threshold, at_threshold, above_threshold"
+      required_mocks: []
+
+  - pattern_id: "auth_token_validation"
+    version: "1.0"
+    trigger:
+      regulatory_tags: ["ACCESS_CONTROL"]
+      function_signature_contains: ["token", "auth", "header", "bearer"]
+    confidence:
+      score: 0.89
+      sample_size: 0
+      trend: "stable"
+      last_updated: "2024-01-15"
+    usage_count: 0
+    template:
+      test_type: "negative"
+      description: "Verify auth fails correctly for invalid/expired/missing tokens"
+      parametrize_hint: "expired_token, missing_header, wrong_role, malformed_token"
+      required_mocks: []
+
+  - pattern_id: "idempotent_event_processing"
+    version: "1.0"
+    trigger:
+      regulatory_tags: ["EVENT_STREAMING", "IDEMPOTENCY"]
+      function_signature_contains: ["event", "message", "record", "kinesis", "stream"]
+    confidence:
+      score: 0.85
+      sample_size: 0
+      trend: "stable"
+      last_updated: "2024-01-15"
+    usage_count: 0
+    template:
+      test_type: "async_edge"
+      description: "Verify duplicate messages are handled idempotently"
+      parametrize_hint: "first_delivery, duplicate_delivery, out_of_order"
+      required_mocks: ["kinesis_client"]
+
+  - pattern_id: "sql_injection_prevention"
+    version: "1.0"
+    trigger:
+      regulatory_tags: []
+      function_signature_contains: ["query", "sql", "execute", "filter", "search"]
+    confidence:
+      score: 0.88
+      sample_size: 0
+      trend: "stable"
+      last_updated: "2024-01-15"
+    usage_count: 0
+    template:
+      test_type: "negative"
+      description: "Verify SQL injection attempts are safely handled"
+      parametrize_hint: "normal_input, sql_injection_attempt, null_input"
+      required_mocks: ["db_session"]
+
+  - pattern_id: "file_upload_validation"
+    version: "1.0"
+    trigger:
+      regulatory_tags: []
+      function_signature_contains: ["upload", "file", "ingest", "parse", "read"]
+    confidence:
+      score: 0.83
+      sample_size: 0
+      trend: "stable"
+      last_updated: "2024-01-15"
+    usage_count: 0
+    template:
+      test_type: "negative"
+      description: "Verify file upload handles edge cases correctly"
+      parametrize_hint: "empty_file, wrong_mime, oversized, encoding_error"
+      required_mocks: []
+
+  - pattern_id: "regulatory_reporting_dates"
+    version: "1.0"
+    trigger:
+      regulatory_tags: ["SOX", "REGULATORY_REPORTING"]
+      function_signature_contains: ["date", "period", "report", "submission"]
+    confidence:
+      score: 0.86
+      sample_size: 0
+      trend: "stable"
+      last_updated: "2024-01-15"
+    usage_count: 0
+    template:
+      test_type: "boundary"
+      description: "Verify date boundary handling for regulatory reporting"
+      parametrize_hint: "month_end, leap_year_feb29, timezone_midnight, null_date"
+      required_mocks: []

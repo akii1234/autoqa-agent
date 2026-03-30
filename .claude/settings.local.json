@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -rin hsbc /Users/akhiltripathi/dev/autoqa-agent --include=*.py --include=*.yaml --include=*.md --include=*.toml)"
+    ]
+  }
+}

@@ -1,0 +1,57 @@
+# Regulatory Tag Mapping — Org-specific (v1)
+# -------------------------------------------
+# Organisation-specific patterns for ABCD Bank Risk Technology.
+# Extend or override core rules with org-specific regulatory requirements.
+# See regulatory_tags_core_v1.yaml for generic patterns.
+
+rules:
+
+  # ── Transaction / Payment (ABCD Bank India — CTR/AML/INR) ──────────
+  - pattern: "*transaction*"
+    tags: [CTR, AML, SOX]
+    edge_cases:
+      - description: "Amount exactly at CTR threshold (₹10,00,000)"
+        inputs: { amount: 1000000.00, currency: "INR" }
+        expected: "CTR flag raised"
+        rule_ref: "CTR_10L_EXACT"
+      - description: "Amount one paisa below CTR threshold"
+        inputs: { amount: 999999.99, currency: "INR" }
+        expected: "CTR flag NOT raised"
+        rule_ref: "CTR_10L_BELOW"
+      - description: "Zero amount transaction"
+        inputs: { amount: 0.00 }
+        expected: "ValidationError raised"
+        rule_ref: "TXN_ZERO_AMOUNT"
+      - description: "Negative amount"
+        inputs: { amount: -500.00 }
+        expected: "ValidationError raised"
+        rule_ref: "TXN_NEGATIVE"
+      - description: "Decimal precision beyond 2 places"
+        inputs: { amount: 100.001 }
+        expected: "Rounded to 2dp or ValidationError"
+        rule_ref: "TXN_PRECISION"
+      - description: "Currency mismatch (INR account, USD amount)"
+        inputs: { amount: 1000, currency: "USD", account_currency: "INR" }
+        expected: "CurrencyMismatchError raised"
+        rule_ref: "TXN_CCY_MISMATCH"
+
+  - pattern: "*payment*"
+    tags: [CTR, AML, SOX]
+    edge_cases:
+      - description: "Duplicate payment reference"
+        inputs: { payment_ref: "EXISTING_REF" }
+        expected: "DuplicatePaymentError raised"
+        rule_ref: "PAY_DUPLICATE"
+      - description: "Payment to sanctioned entity"
+        inputs: { beneficiary_id: "SANCTIONED_001" }
+        expected: "SanctionsCheckError raised"
+        rule_ref: "PAY_SANCTIONS"
+
+  # ── STR / Suspicious Activity (ABCD Bank India — AML) ──────────────
+  - pattern: "*str*"
+    tags: [STR, AML]
+    edge_cases:
+      - description: "Multiple transactions just below CTR threshold (structuring)"
+        inputs: { transactions: [{ amount: 999999 }, { amount: 999999 }] }
+        expected: "STR flag raised for structuring pattern"
+        rule_ref: "STR_STRUCTURING"

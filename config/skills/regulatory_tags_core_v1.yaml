@@ -1,0 +1,192 @@
+# Regulatory Tag Mapping — Core (v1)
+# ------------------------------------
+# Generic patterns applicable across organisations.
+# Agent 2 Sub-system 4 uses these to tag modules with regulatory labels.
+# Agent 5 reads the tags to inject domain-specific edge cases.
+#
+# Patterns use glob-style matching against module paths and names.
+#
+# Format:
+#   - pattern: "*keyword*"
+#     tags: [TAG1, TAG2]
+#     edge_cases:
+#       - description: "..."
+#         inputs: { field: value }
+#         expected: "..."
+#         rule_ref: "RULE_ID"
+
+rules:
+
+  # ── Auth / Access Control ──────────────────────────────────────────
+  - pattern: "*auth*"
+    tags: [ACCESS_CONTROL, SOX]
+    edge_cases:
+      - description: "Expired JWT token"
+        inputs: { token: "EXPIRED_TOKEN" }
+        expected: "401 Unauthorized"
+        rule_ref: "AUTH_EXPIRED_TOKEN"
+      - description: "Missing Authorization header"
+        inputs: { headers: {} }
+        expected: "401 Unauthorized"
+        rule_ref: "AUTH_MISSING_HEADER"
+      - description: "Insufficient role (read-only calling write endpoint)"
+        inputs: { role: "READ_ONLY", action: "DELETE" }
+        expected: "403 Forbidden"
+        rule_ref: "AUTH_WRONG_ROLE"
+      - description: "Token replay after logout"
+        inputs: { token: "REVOKED_TOKEN" }
+        expected: "401 Unauthorized"
+        rule_ref: "AUTH_TOKEN_REPLAY"
+
+  - pattern: "*token*"
+    tags: [ACCESS_CONTROL]
+    edge_cases:
+      - description: "Malformed token (not valid JWT structure)"
+        inputs: { token: "not.a.jwt" }
+        expected: "ValueError or 400 Bad Request"
+        rule_ref: "TOKEN_MALFORMED"
+
+  # ── Reporting / Regulatory ─────────────────────────────────────────
+  - pattern: "*report*"
+    tags: [SOX, REGULATORY_REPORTING]
+    edge_cases:
+      - description: "Month-end boundary (last day of month)"
+        inputs: { date: "2024-01-31" }
+        expected: "Report generated without error"
+        rule_ref: "RPT_MONTH_END"
+      - description: "Leap year Feb 29"
+        inputs: { date: "2024-02-29" }
+        expected: "Report generated without error"
+        rule_ref: "RPT_LEAP_YEAR"
+      - description: "Missing mandatory field in report input"
+        inputs: { mandatory_field: null }
+        expected: "ValidationError with field name"
+        rule_ref: "RPT_MISSING_MANDATORY"
+      - description: "Timezone edge (UTC conversion at midnight)"
+        inputs: { timestamp: "2024-01-31T00:00:00Z" }
+        expected: "Date interpreted correctly in local timezone"
+        rule_ref: "RPT_TZ_EDGE"
+
+  - pattern: "*regulatory*"
+    tags: [SOX, REGULATORY_REPORTING]
+    edge_cases:
+      - description: "Null submission date"
+        inputs: { submission_date: null }
+        expected: "ValidationError raised"
+        rule_ref: "REG_NULL_DATE"
+
+  # ── Kinesis / Event Streaming ──────────────────────────────────────
+  - pattern: "*kinesis*"
+    tags: [EVENT_STREAMING, IDEMPOTENCY]
+    edge_cases:
+      - description: "Duplicate message (same sequence number)"
+        inputs: { sequence_number: "DUPLICATE_SEQ" }
+        expected: "Idempotent — processed once only"
+        rule_ref: "KINESIS_DUPLICATE"
+      - description: "Out-of-order message delivery"
+        inputs: { sequence_number: "OLDER_SEQ", current_head: "NEWER_SEQ" }
+        expected: "Handled gracefully without data corruption"
+        rule_ref: "KINESIS_OUT_OF_ORDER"
+      - description: "Poison pill message (malformed JSON)"
+        inputs: { payload: "NOT_JSON{{{{" }
+        expected: "Message DLQ'd, processing continues"
+        rule_ref: "KINESIS_POISON_PILL"
+      - description: "Consumer lag — message older than retention window"
+        inputs: { message_age_hours: 170 }
+        expected: "Warning logged, message skipped or reprocessed"
+        rule_ref: "KINESIS_RETENTION"
+
+  - pattern: "*stream*"
+    tags: [EVENT_STREAMING]
+    edge_cases:
+      - description: "Empty stream (no records)"
+        inputs: { records: [] }
+        expected: "Handler returns without error"
+        rule_ref: "STREAM_EMPTY"
+
+  # ── SQL / Athena / Database ────────────────────────────────────────
+  - pattern: "*athena*"
+    tags: [REGULATORY_REPORTING]
+    edge_cases:
+      - description: "Query hits wrong partition (missing partition filter)"
+        inputs: { query: "SELECT * FROM table WHERE dt IS NULL" }
+        expected: "PartitionFilterError or empty result"
+        rule_ref: "ATHENA_PARTITION_SKIP"
+      - description: "Empty result set"
+        inputs: { query: "SELECT * FROM table WHERE 1=0" }
+        expected: "Empty DataFrame returned, not None"
+        rule_ref: "ATHENA_EMPTY_RESULT"
+
+  - pattern: "*sql*"
+    tags: []
+    edge_cases:
+      - description: "SQL injection attempt via string input"
+        inputs: { user_input: "'; DROP TABLE records; --" }
+        expected: "Input sanitised or parameterized query used"
+        rule_ref: "SQL_INJECTION"
+      - description: "NULL value in non-nullable column"
+        inputs: { column_value: null }
+        expected: "IntegrityError or ValidationError"
+        rule_ref: "SQL_NULL_NON_NULLABLE"
+
+  # ── File Upload / Ingestion ────────────────────────────────────────
+  - pattern: "*upload*"
+    tags: []
+    edge_cases:
+      - description: "Empty file (0 bytes)"
+        inputs: { file_size_bytes: 0 }
+        expected: "ValidationError with clear message"
+        rule_ref: "UPLOAD_EMPTY"
+      - description: "Wrong MIME type (CSV uploaded as PDF)"
+        inputs: { content_type: "application/pdf", expected: "text/csv" }
+        expected: "MIMETypeError raised"
+        rule_ref: "UPLOAD_WRONG_MIME"
+      - description: "Oversized file (above configured limit)"
+        inputs: { file_size_mb: 200 }
+        expected: "FileTooLargeError raised"
+        rule_ref: "UPLOAD_TOO_LARGE"
+      - description: "Non-UTF-8 encoding"
+        inputs: { encoding: "latin-1" }
+        expected: "EncodingError or decoded with replacement"
+        rule_ref: "UPLOAD_ENCODING"
+
+  - pattern: "*ingest*"
+    tags: [REGULATORY_REPORTING]
+    edge_cases:
+      - description: "Partial file (truncated mid-record)"
+        inputs: { file: "TRUNCATED_CSV" }
+        expected: "ParseError with line number"
+        rule_ref: "INGEST_TRUNCATED"
+
+  # ── Risk / Calculation ─────────────────────────────────────────────
+  - pattern: "*risk*"
+    tags: [SOX, REGULATORY_REPORTING]
+    edge_cases:
+      - description: "NaN propagation in risk score calculation"
+        inputs: { input_value: "NaN" }
+        expected: "ValueError or NaN caught before persisting"
+        rule_ref: "RISK_NAN_PROP"
+      - description: "Zero weights in weighted average"
+        inputs: { weights: [0, 0, 0] }
+        expected: "ZeroDivisionError handled or default score returned"
+        rule_ref: "RISK_ZERO_WEIGHTS"
+      - description: "Negative risk input (invalid)"
+        inputs: { risk_input: -0.5 }
+        expected: "ValidationError raised"
+        rule_ref: "RISK_NEGATIVE_INPUT"
+      - description: "Missing mandatory field in risk model"
+        inputs: { mandatory_field: null }
+        expected: "ValidationError with field name"
+        rule_ref: "RISK_MISSING_FIELD"
+
+  - pattern: "*score*"
+    tags: []
+    edge_cases:
+      - description: "Score above maximum boundary"
+        inputs: { score: 1001, max: 1000 }
+        expected: "Clamped to max or ValidationError"
+        rule_ref: "SCORE_ABOVE_MAX"
+      - description: "Score below minimum boundary"
+        inputs: { score: -1, min: 0 }
+        expected: "Clamped to min or ValidationError"
+        rule_ref: "SCORE_BELOW_MIN"

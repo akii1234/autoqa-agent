@@ -1,0 +1,42 @@
+# Organisation Settings — ABCD Bank Risk Technology
+# --------------------------------------------------
+# Organisation-specific overrides for AutoQA.
+# Generic defaults live in config/settings.py.
+# Values here take precedence when autoqa/skill_monitor.py loads them.
+
+org:
+  name: "ABCD Bank Risk Technology"
+  region: "IN"                    # ISO 3166-1 alpha-2
+  regulatory_environment: "RBI"   # Reserve Bank of India
+
+# Currency thresholds for CTR (Cash Transaction Report) rules
+ctr:
+  currency: "INR"
+  threshold: 1000000.00           # ₹10,00,000 (10 lakh)
+
+# AML velocity window
+aml:
+  structuring_window_hours: 24
+  structuring_count_threshold: 3
+
+# Reporting timezone
+reporting:
+  timezone: "Asia/Kolkata"        # IST = UTC+5:30
+  fiscal_year_start_month: 4      # April (Indian FY)
+
+# LLM provider configuration
+llm:
+  provider: "ollama"
+  model: "codellama:13b"
+  base_url: "http://localhost:11434"
+  temperature: 0.2
+  timeout_seconds: 60
+
+# Jira project keys used in this org (for linked-issue scoring)
+jira:
+  project_keys:
+    - RISK
+    - CORE
+    - INFRA
+    - DATA
+    - PLATFORM
