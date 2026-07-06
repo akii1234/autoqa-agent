@@ -6,7 +6,7 @@ Unit tests for agents/agent1/mcp_client.py — MCP client with REST fallback
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 

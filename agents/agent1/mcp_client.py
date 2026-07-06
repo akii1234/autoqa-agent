@@ -17,7 +17,7 @@ import logging
 import sys
 from pathlib import Path
 
-from core.jira_fetcher import JiraFetcher, JiraFetchError
+from core.jira_fetcher import JiraFetcher
 
 logger = logging.getLogger(__name__)
 
