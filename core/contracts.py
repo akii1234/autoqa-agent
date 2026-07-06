@@ -96,6 +96,69 @@ class TicketQualityOutput(BaseModel):
     # Gaps surfaced for Agent 3 reconciliation
     gaps: list[str] = Field(default_factory=list)
 
+    # Jira Agent enhancements (optional — None when running legacy path)
+    structured_requirements: StructuredRequirements | None = None
+    traceability_matrix: TraceabilityMatrix | None = None
+    linked_issue_context: list[LinkedIssueContext] | None = None
+
+
+# ---------------------------------------------------------------------------
+# Jira Agent models — Requirement extraction & traceability
+# ---------------------------------------------------------------------------
+
+class Requirement(BaseModel):
+    """A structured requirement extracted from a Jira ticket."""
+    id: str                                # e.g. "REQ-001"
+    text: str                              # normalized requirement statement
+    source_field: str                      # "description" | "acceptance_criteria" | "linked:{ticket_id}"
+    source_ticket: str                     # ticket ID it originated from
+    category: str                          # "functional" | "non_functional" | "constraint" | "dependency"
+    linked_acs: list[str] = Field(default_factory=list)
+
+
+class StructuredRequirements(BaseModel):
+    """Output of requirement extraction — structured view of a Jira ticket."""
+    ticket_id: str
+    requirements: list[Requirement]
+    epic_context: str | None = None
+    dependency_requirements: list[Requirement] = Field(default_factory=list)
+    total_requirements: int
+
+
+class LinkedIssueContext(BaseModel):
+    """Context from a linked Jira issue."""
+    ticket_id: str
+    summary: str
+    relationship: str                      # "blocks" | "blocked_by" | "subtask_of" | "epic_child" | "related"
+    description: str
+
+
+class TraceabilityEntry(BaseModel):
+    """One row in the traceability matrix."""
+    requirement_id: str
+    source_ticket: str
+    source_field: str
+    source_text: str
+    ac_text: str | None = None
+    ac_testable: bool = False
+    coverage_status: str                   # "covered" | "partial" | "uncovered"
+
+
+class CoverageSummary(BaseModel):
+    """Aggregate coverage stats for the traceability matrix."""
+    total_requirements: int
+    covered: int
+    partial: int
+    uncovered: int
+    coverage_percent: float
+
+
+class TraceabilityMatrix(BaseModel):
+    """Full traceability matrix mapping requirements to ACs."""
+    ticket_id: str
+    entries: list[TraceabilityEntry]
+    coverage_summary: CoverageSummary
+
 
 # ---------------------------------------------------------------------------
 # Agent 2 Sub-system 1 — Dependency Graph
